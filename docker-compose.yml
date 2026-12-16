@@ -5,8 +5,6 @@ services:
       POSTGRES_DB: mathflow
       POSTGRES_USER: mathflow
       POSTGRES_PASSWORD: mathflow
-    ports:
-      - "5432:5432"
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
@@ -19,6 +17,9 @@ services:
     build: .
     env_file:
       - .env
+    dns:
+      - 1.1.1.1
+      - 8.8.8.8
     depends_on:
       postgres:
         condition: service_healthy
