@@ -6,18 +6,24 @@ from aiogram import Bot, Dispatcher
 from aiogram.client.default import DefaultBotProperties
 from aiogram.enums import ParseMode
 from aiogram.fsm.storage.memory import MemoryStorage
+from aiogram.types import BotCommand
 
 from mathflow.bot.handlers import routers
 from mathflow.config import settings
-from mathflow.db.base import Base
-from mathflow.db.session import engine
 from mathflow.scheduler.jobs import setup_scheduler
+
+COMMANDS = [
+    BotCommand(command="start", description="Запуск и меню"),
+    BotCommand(command="today", description="План на сегодня"),
+    BotCommand(command="new", description="Создать трекер"),
+    BotCommand(command="stats", description="Статистика"),
+    BotCommand(command="review", description="Повторение ошибок"),
+    BotCommand(command="help", description="Помощь"),
+]
 
 
 async def on_startup(bot: Bot) -> None:
-    # MVP convenience: create tables if migrations were not run yet.
-    async with engine.begin() as conn:
-        await conn.run_sync(Base.metadata.create_all)
+    await bot.set_my_commands(COMMANDS)
 
 
 def create_dispatcher() -> Dispatcher:

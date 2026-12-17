@@ -6,6 +6,14 @@ from mathflow.db.models import ProblemStatus
 from mathflow.services.planner import WEEKDAY_RU
 
 
+MENU_TEXTS = {
+    "📚 Создать трекер",
+    "📊 Моя статистика",
+    "📅 Сегодня",
+    "🔁 Повторение ошибок",
+}
+
+
 def main_menu() -> ReplyKeyboardMarkup:
     return ReplyKeyboardMarkup(
         keyboard=[
@@ -14,6 +22,44 @@ def main_menu() -> ReplyKeyboardMarkup:
         ],
         resize_keyboard=True,
     )
+
+
+def cancel_keyboard() -> ReplyKeyboardMarkup:
+    return ReplyKeyboardMarkup(
+        keyboard=[[KeyboardButton(text="Отмена")]],
+        resize_keyboard=True,
+    )
+
+
+def panic_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="⚙️ Сдвинуть график", callback_data="resched:open")],
+            [InlineKeyboardButton(text="➕ Учиться каждый день", callback_data="resched:everyday")],
+        ]
+    )
+
+
+def onboarding_days_invalid_keyboard() -> InlineKeyboardMarkup:
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [InlineKeyboardButton(text="🗓 Изменить учебные дни", callback_data="onb:days")],
+            [InlineKeyboardButton(text="❌ Отмена", callback_data="onb:cancel")],
+        ]
+    )
+
+
+def review_keyboard(items: list[tuple[int, int]]) -> InlineKeyboardMarkup:
+    """items: list of (problem_log_id, problem_number)."""
+    rows = []
+    for log_id, problem_number in items:
+        rows.append(
+            [
+                InlineKeyboardButton(text=f"✅ №{problem_number}", callback_data=f"rev:{log_id}:1"),
+                InlineKeyboardButton(text=f"❌ №{problem_number}", callback_data=f"rev:{log_id}:0"),
+            ]
+        )
+    return InlineKeyboardMarkup(inline_keyboard=rows)
 
 
 def study_days_presets() -> InlineKeyboardMarkup:

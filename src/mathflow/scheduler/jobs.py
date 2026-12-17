@@ -11,8 +11,8 @@ from mathflow.config import settings
 from mathflow.db.models import AssignmentStatus, DailyAssignment, Tracker, TrackerStatus
 from mathflow.db.session import SessionFactory
 from mathflow.services.planner import calculate_daily_quota, estimate_minutes, is_study_day, remaining_study_days
-from mathflow.texts.utils import h
-from mathflow.bot.keyboards import today_card_keyboard
+from mathflow.texts.utils import count_ru, days_left_text, format_weekday_date_ru, h
+from mathflow.bot.keyboards import panic_keyboard, review_keyboard, today_card_keyboard
 from mathflow.services.tracker_service import (
     get_due_reviews,
     get_error_topics,
@@ -60,10 +60,10 @@ async def send_morning_cards(bot: Bot) -> None:
                         tracker.daily_quota = new_quota
                         panic_text = (
                             "🚨 <b>Режим паники</b>\n\n"
-                            f"Было 3+ дня без занятий по «{tracker.textbook.title}».\n"
-                            f"Осталось задач: {remaining}. До дедлайна: {(tracker.deadline_date - today).days} дн.\n"
+                            f"3+ дня без занятий по «{h(tracker.textbook.title)}».\n"
+                            f"Осталось задач: {remaining}. {days_left_text((tracker.deadline_date - today).days)}.\n"
                             f"Норма пересчитана: {old_quota} → {new_quota} задач/учебный день.\n\n"
-                            "Можно сдвинуть график через «📅 Сегодня» → «⚙️ Сдвинуть график»."
+                            "Выбери, как догоняем: сдвинуть график или добавить учебные дни."
                         )
 
                     assignment = await get_or_create_today_assignment(session, tracker, today=today)
@@ -71,13 +71,16 @@ async def send_morning_cards(bot: Bot) -> None:
                         continue
                     days_left_deadline = (tracker.deadline_date - today).days
                     est = estimate_minutes(assignment.planned_count)
+                    deadline_line = days_left_text(days_left_deadline)
+                    if days_left_deadline < 0:
+                        deadline_line = f"⚠️ {deadline_line}"
                     card_text = (
-                        f"📅 Доброе утро! Сегодня {today.strftime('%d.%m.%Y')}.\n"
-                        f"До дедлайна: {days_left_deadline} дн.\n\n"
+                        f"📅 Доброе утро! Сегодня {format_weekday_date_ru(today)}.\n"
+                        f"{deadline_line}!\n\n"
                         f"📚 <b>{h(tracker.textbook.title)}</b>\n"
                         f"Твоя миссия на сегодня: №{assignment.problem_from}–{assignment.problem_to} "
-                        f"({assignment.planned_count} задач).\n"
-                        f"Прогноз времени: ~{est} мин.\n\n"
+                        f"({count_ru(assignment.planned_count, 'задача', 'задачи', 'задач')}).\n"
+                        f"Прогноз времени: ~{count_ru(est, 'минута', 'минуты', 'минут')}.\n\n"
                         f"Открой бота и нажми «📅 Сегодня», чтобы начать."
                     )
                     user_id = tracker.user_id
@@ -86,7 +89,7 @@ async def send_morning_cards(bot: Bot) -> None:
                 continue
             if panic_text:
                 try:
-                    await bot.send_message(user_id, panic_text, parse_mode="HTML")
+                    await bot.send_message(user_id, panic_text, parse_mode="HTML", reply_markup=panic_keyboard())
                 except Exception:
                     logger.exception("Failed to send panic to user %s", user_id)
             try:
@@ -123,7 +126,7 @@ async def send_evening_reminders(bot: Bot) -> None:
             await bot.send_message(
                 user_id,
                 f"⏰ Напоминание: квота на сегодня ещё не закрыта.\n"
-                f"📚 {h(title)}: осталось {left} задач(и) (№{p_from}–{p_to}).\n"
+                f"📚 {h(title)}: осталось {count_ru(left, 'задача', 'задачи', 'задач')} (№{p_from}–{p_to}).\n"
                 f"Зайди в «📅 Сегодня» и отметь прогресс.",
             )
         except Exception:
@@ -150,7 +153,7 @@ async def send_weekly_review(bot: Bot) -> None:
                     topics = await get_error_topics(session, tracker.id, limit=5)
                     user_id = tracker.user_id
                     title = h(tracker.textbook.title)
-                    review_items = [(log.problem_number, log.error_topic) for log in reviews[:7]]
+                    review_items = [(log.id, log.problem_number, log.error_topic) for log in reviews[:7]]
             if not review_items and not topics:
                 continue
             lines = [
@@ -159,18 +162,19 @@ async def send_weekly_review(bot: Bot) -> None:
                 "",
             ]
             if review_items:
-                lines.append("Задачи для повторения:")
-                for num, topic in review_items:
+                lines.append("Задачи для повторения — отметь результат кнопкой ниже:")
+                for _log_id, num, topic in review_items:
                     suffix = f" — {h(topic)}" if topic else ""
                     lines.append(f"• №{num}{suffix}")
             if topics:
                 lines.append("")
                 lines.append("Топ проблемных тем:")
                 for name, cnt in topics:
-                    lines.append(f"• {name} — {cnt}")
+                    lines.append(f"• {h(name)} — {cnt}")
             lines.append("")
             lines.append("Закрой долги на этой неделе — так математика реально закрепляется.")
-            await bot.send_message(user_id, "\n".join(lines), parse_mode="HTML")
+            markup = review_keyboard([(log_id, num) for log_id, num, _ in review_items]) if review_items else None
+            await bot.send_message(user_id, "\n".join(lines), parse_mode="HTML", reply_markup=markup)
         except Exception:
             logger.exception("Weekly review failed for tracker %s", tracker_id)
 

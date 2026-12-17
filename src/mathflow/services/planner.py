@@ -73,6 +73,27 @@ def count_study_days(start: date, end: date, study_days: str) -> int:
     return count
 
 
+def has_study_day_between(start_exclusive: date, end_exclusive: date, study_days: str) -> bool:
+    """True if there is at least one study day strictly between the two dates."""
+    allowed = parse_study_days(study_days)
+    cur = start_exclusive + timedelta(days=1)
+    while cur < end_exclusive:
+        if cur.weekday() in allowed:
+            return True
+        cur += timedelta(days=1)
+    return False
+
+
+def next_weekend_due(d: date) -> date:
+    """Date when a skipped problem should resurface: the upcoming weekend."""
+    weekday = d.weekday()
+    if weekday < 5:
+        return d + timedelta(days=5 - weekday)  # ближайшая суббота
+    if weekday == 5:
+        return d + timedelta(days=1)  # суббота -> воскресенье
+    return d + timedelta(days=6)  # воскресенье -> следующая суббота
+
+
 def remaining_study_days(from_date: date, deadline: date, study_days: str, include_today: bool = True) -> int:
     start = from_date if include_today else from_date + timedelta(days=1)
     return count_study_days(start, deadline, study_days)

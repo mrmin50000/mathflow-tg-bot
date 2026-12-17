@@ -8,6 +8,7 @@ from aiogram.fsm.context import FSMContext
 from aiogram.types import CallbackQuery, Message
 
 from mathflow.bot.keyboards import (
+    MENU_TEXTS,
     main_menu,
     problem_status_keyboard,
     report_nav_keyboard,
@@ -23,11 +24,11 @@ from mathflow.db.session import SessionFactory
 from mathflow.db.models import AssignmentStatus, ProblemStatus
 from mathflow.services.planner import (
     CODE_BY_WEEKDAY,
-    WEEKDAY_RU_FULL,
+    WEEKDAY_CODES,
     estimate_minutes,
     format_study_days,
 )
-from mathflow.texts.utils import h
+from mathflow.texts.utils import count_ru, days_left_text, format_weekday_date_ru, h
 from mathflow.services.tracker_service import (
     get_active_tracker,
     get_day_logs,
@@ -61,15 +62,16 @@ STATUS_MAP = {
 
 def _format_today_card(*, title: str, deadline: date, assignment, today: date) -> str:
     days_left = (deadline - today).days
-    weekday = WEEKDAY_RU_FULL[today.weekday()]
-    date_str = today.strftime("%d.%m.%Y")
     est = estimate_minutes(assignment.planned_count)
+    deadline_line = days_left_text(days_left)
+    if days_left < 0:
+        deadline_line = f"⚠️ {deadline_line}. Сдвинь график, чтобы продолжить."
     return (
-        f"📅 {weekday}, {date_str}. До дедлайна {days_left} дн.\n"
+        f"📅 {format_weekday_date_ru(today)}. {deadline_line}!\n"
         f"📚 <b>{h(title)}</b>\n\n"
         f"Твоя миссия на сегодня: №{assignment.problem_from}–{assignment.problem_to} "
-        f"({assignment.planned_count} задач).\n"
-        f"Прогноз времени: ~{est} мин.\n"
+        f"({count_ru(assignment.planned_count, 'задача', 'задачи', 'задач')}).\n"
+        f"Прогноз времени: ~{count_ru(est, 'минута', 'минуты', 'минут')}.\n"
         f"Прогресс по сегодняшней квоте: {assignment.completed_count}/{assignment.planned_count}."
     )
 
@@ -257,13 +259,7 @@ async def problem_status(callback: CallbackQuery, state: FSMContext) -> None:
             )
             assignment = await get_or_create_today_assignment(session, tracker)
             if assignment and assignment.status == AssignmentStatus.DONE:
-                user = await get_or_create_user(session, callback.from_user.id, callback.from_user.username)
-                # need to reload user inside session context for streak update
-                from sqlalchemy import select
-                from mathflow.db.models import User
-                res = await session.execute(select(User).where(User.id == callback.from_user.id))
-                db_user = res.scalar_one()
-                await update_streak_for_today(session, db_user, assignment)
+                await update_streak_for_today(session, callback.from_user.id, assignment)
             # compute index of this problem in assignment
             idx = 0
             if assignment:
@@ -301,11 +297,7 @@ async def _apply_topic_and_return(message: Message, state: FSMContext, user_id: 
             )
             assignment = await get_or_create_today_assignment(session, tracker)
             if assignment and assignment.status == AssignmentStatus.DONE:
-                from sqlalchemy import select
-                from mathflow.db.models import User
-                res = await session.execute(select(User).where(User.id == user_id))
-                db_user = res.scalar_one()
-                await update_streak_for_today(session, db_user, assignment)
+                await update_streak_for_today(session, user_id, assignment)
             idx = 0
             if assignment:
                 idx = max(0, min(int(problem_number) - assignment.problem_from, assignment.planned_count - 1))
@@ -370,7 +362,7 @@ async def topic_skip(callback: CallbackQuery, state: FSMContext) -> None:
     await _apply_topic_and_return(callback.message, state, callback.from_user.id, None)
 
 
-@router.message(Report.waiting_topic)
+@router.message(Report.waiting_topic, ~F.text.in_(MENU_TEXTS))
 async def topic_text(message: Message, state: FSMContext) -> None:
     topic = (message.text or "").strip()
     if len(topic) > 100:
@@ -392,11 +384,7 @@ async def report_done(callback: CallbackQuery, state: FSMContext) -> None:
             stats = await get_stats(session, callback.from_user.id)
             # ensure streak updated if done
             if assignment and assignment.status == AssignmentStatus.DONE:
-                from sqlalchemy import select
-                from mathflow.db.models import User
-                res = await session.execute(select(User).where(User.id == callback.from_user.id))
-                db_user = res.scalar_one()
-                await update_streak_for_today(session, db_user, assignment)
+                await update_streak_for_today(session, callback.from_user.id, assignment)
                 stats = await get_stats(session, callback.from_user.id)
 
     if not assignment or not stats:
@@ -439,7 +427,7 @@ async def resched_deadline(callback: CallbackQuery, state: FSMContext) -> None:
     await callback.answer()
 
 
-@router.message(Reschedule.new_deadline)
+@router.message(Reschedule.new_deadline, ~F.text.in_(MENU_TEXTS))
 async def resched_deadline_input(message: Message, state: FSMContext) -> None:
     text = (message.text or "").strip()
     try:
@@ -477,9 +465,19 @@ async def resched_deadline_input(message: Message, state: FSMContext) -> None:
 
 @router.callback_query(Reschedule.choosing, F.data == "resched:days")
 async def resched_days(callback: CallbackQuery, state: FSMContext) -> None:
+    async with SessionFactory() as session:
+        async with session.begin():
+            tracker = await get_active_tracker(session, callback.from_user.id)
+            selected = (
+                {WEEKDAY_CODES[c] for c in tracker.study_days.split(",") if c in WEEKDAY_CODES}
+                if tracker
+                else {0, 1, 2, 3, 4}
+            )
+    if not selected:
+        selected = {0, 1, 2, 3, 4}
     await state.set_state(Reschedule.new_study_days)
-    await state.update_data(selected_days="0,1,2,3,4")
-    await callback.message.edit_text("Выбери учебные дни:", reply_markup=study_days_toggle({0,1,2,3,4}))
+    await state.update_data(selected_days=",".join(str(x) for x in sorted(selected)))
+    await callback.message.edit_text("Выбери учебные дни:", reply_markup=study_days_toggle(selected))
     await callback.answer()
 
 

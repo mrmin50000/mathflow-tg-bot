@@ -2,21 +2,30 @@ services:
   postgres:
     image: postgres:16-alpine
     environment:
-      POSTGRES_DB: mathflow
-      POSTGRES_USER: mathflow
-      POSTGRES_PASSWORD: mathflow
+      POSTGRES_DB: ${POSTGRES_DB:-mathflow}
+      POSTGRES_USER: ${POSTGRES_USER:-mathflow}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-mathflow}
     volumes:
       - pgdata:/var/lib/postgresql/data
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U mathflow -d mathflow"]
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-mathflow} -d ${POSTGRES_DB:-mathflow}"]
       interval: 5s
       timeout: 5s
       retries: 10
+    restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
   bot:
     build: .
     env_file:
       - .env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-mathflow}:${POSTGRES_PASSWORD:-mathflow}@postgres:5432/${POSTGRES_DB:-mathflow}
+      TZ: ${TZ:-Europe/Moscow}
     dns:
       - 1.1.1.1
       - 8.8.8.8
@@ -24,6 +33,11 @@ services:
       postgres:
         condition: service_healthy
     restart: unless-stopped
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
 
 volumes:
   pgdata:

@@ -20,7 +20,14 @@ from mathflow.db.models import (
     User,
 )
 from mathflow.config import settings
-from mathflow.services.planner import calculate_daily_quota, is_study_day, plan_for_today, remaining_study_days
+from mathflow.services.planner import (
+    calculate_daily_quota,
+    has_study_day_between,
+    is_study_day,
+    next_weekend_due,
+    plan_for_today,
+    remaining_study_days,
+)
 
 
 APP_TZ = ZoneInfo(settings.tz)
@@ -33,13 +40,29 @@ def today_moscow() -> date:
 async def get_or_create_user(session: AsyncSession, tg_id: int, username: str | None) -> User:
     user = await session.get(User, tg_id)
     if user is None:
-        user = User(id=tg_id, username=username, tz="Europe/Moscow")
+        user = User(id=tg_id, username=username, tz=settings.tz)
         session.add(user)
         await session.flush()
     else:
         if username and user.username != username:
             user.username = username
     return user
+
+
+async def get_current_tracker(session: AsyncSession, user_id: int) -> Tracker | None:
+    """Active tracker, or the latest completed one (so stats/review stay available after finishing)."""
+    stmt = (
+        select(Tracker)
+        .options(selectinload(Tracker.textbook).selectinload(Textbook.topics))
+        .where(Tracker.user_id == user_id, Tracker.status != TrackerStatus.PAUSED)
+        .order_by(
+            (Tracker.status == TrackerStatus.ACTIVE).desc(),
+            Tracker.created_at.desc(),
+        )
+        .limit(1)
+    )
+    res = await session.execute(stmt)
+    return res.scalar_one_or_none()
 
 
 async def get_active_tracker(session: AsyncSession, user_id: int) -> Tracker | None:
@@ -161,9 +184,12 @@ async def upsert_problem_log(
 ) -> ProblemLog:
     log = await get_problem_log(session, tracker.id, problem_number)
     now = datetime.now(timezone.utc)
+    today = today_moscow()
     review_due_at = None
     if status in (ProblemStatus.ERROR, ProblemStatus.SOLVED_WITH_HELP):
-        review_due_at = today_moscow() + timedelta(days=2)
+        review_due_at = today + timedelta(days=2)
+    elif status == ProblemStatus.SKIPPED:
+        review_due_at = next_weekend_due(today)
 
     if log is None:
         log = ProblemLog(
@@ -177,12 +203,20 @@ async def upsert_problem_log(
         )
         session.add(log)
     else:
+        was_in_red_zone = log.status in (
+            ProblemStatus.ERROR,
+            ProblemStatus.SOLVED_WITH_HELP,
+            ProblemStatus.SKIPPED,
+        )
         log.status = status
-        log.error_topic = error_topic
+        if error_topic is not None:
+            log.error_topic = error_topic
         log.solved_at = now
         log.review_due_at = review_due_at
         if status == ProblemStatus.SOLVED_SELF:
             log.review_due_at = None
+            if was_in_red_zone:
+                log.reviewed_at = now
     await session.flush()
 
     # advance cursor past contiguous done problems
@@ -193,10 +227,10 @@ async def upsert_problem_log(
 
 
 async def _advance_cursor(session: AsyncSession, tracker: Tracker) -> None:
-    # cursor moves to next problem that has no "counted" log
-    stmt = select(ProblemLog.problem_number, ProblemLog.status).where(ProblemLog.tracker_id == tracker.id)
+    # cursor moves past any problem that has a log entry (solved, error or skipped)
+    stmt = select(ProblemLog.problem_number).where(ProblemLog.tracker_id == tracker.id)
     res = await session.execute(stmt)
-    done = {num for num, st in res.all() if st != ProblemStatus.SKIPPED}
+    done = set(res.scalars().all())
     cursor = tracker.next_problem_cursor
     while cursor <= tracker.problem_end and cursor in done:
         cursor += 1
@@ -212,12 +246,11 @@ async def _refresh_assignment_completion(session: AsyncSession, tracker: Tracker
     assignment = res.scalar_one_or_none()
     if not assignment:
         return
-    # count logs for problems in today's range that are not skipped
+    # a problem is "processed" once it has any log entry (skipped/error problems move to the review zone)
     stmt2 = select(func.count()).select_from(ProblemLog).where(
         ProblemLog.tracker_id == tracker.id,
         ProblemLog.problem_number >= assignment.problem_from,
         ProblemLog.problem_number <= assignment.problem_to,
-        ProblemLog.status != ProblemStatus.SKIPPED,
     )
     res2 = await session.execute(stmt2)
     assignment.completed_count = int(res2.scalar_one() or 0)
@@ -233,22 +266,47 @@ async def _update_last_active(session: AsyncSession, user_id: int) -> None:
         user.last_active_date = today_moscow()
 
 
-async def update_streak_for_today(session: AsyncSession, user: User, assignment: DailyAssignment) -> None:
-    """Count streak if today's assignment is completed (quota closed) with non-skip statuses."""
+async def update_streak_for_today(session: AsyncSession, user_id: int, assignment: DailyAssignment) -> None:
+    """Advance the streak when today's quota is closed with at least one real attempt.
+
+    Streak counts consecutive *study* days, so weekends/off-days do not break it.
+    """
     today = today_moscow()
     if assignment.status != AssignmentStatus.DONE:
         return
-    if user.last_streak_date == today:
+    user = await session.get(User, user_id)
+    if user is None or user.last_streak_date == today:
         return
-    yesterday = today - timedelta(days=1)
-    if user.last_streak_date == yesterday:
+
+    attempted = await session.execute(
+        select(func.count()).select_from(ProblemLog).where(
+            ProblemLog.tracker_id == assignment.tracker_id,
+            ProblemLog.problem_number >= assignment.problem_from,
+            ProblemLog.problem_number <= assignment.problem_to,
+            ProblemLog.status != ProblemStatus.SKIPPED,
+        )
+    )
+    if not int(attempted.scalar_one() or 0):
+        return  # закрыл день одними пропусками — серия не растёт
+
+    tracker = await session.get(Tracker, assignment.tracker_id)
+    study_days = tracker.study_days if tracker else "mon,tue,wed,thu,fri"
+    if user.last_streak_date is not None and not has_study_day_between(user.last_streak_date, today, study_days):
         user.streak_current += 1
     else:
-        # If yesterday was not a study day gap logic could be added; MVP: reset
-        # but keep streak if last_streak_date was recent study day? keep simple: consecutive calendar days of completion
         user.streak_current = 1
     user.streak_best = max(user.streak_best, user.streak_current)
     user.last_streak_date = today
+
+
+def effective_streak(user: User | None, study_days: str) -> int:
+    """Current streak, or 0 if the user already missed a study day since the last completion."""
+    if user is None or user.last_streak_date is None:
+        return 0
+    today = today_moscow()
+    if has_study_day_between(user.last_streak_date, today, study_days):
+        return 0
+    return user.streak_current
 
 
 @dataclass
@@ -267,7 +325,7 @@ class TrackerStats:
 
 
 async def get_stats(session: AsyncSession, user_id: int) -> TrackerStats | None:
-    tracker = await get_active_tracker(session, user_id)
+    tracker = await get_current_tracker(session, user_id)
     if not tracker:
         return None
     stmt = select(ProblemLog.status, func.count()).where(ProblemLog.tracker_id == tracker.id).group_by(ProblemLog.status)
@@ -277,8 +335,7 @@ async def get_stats(session: AsyncSession, user_id: int) -> TrackerStats | None:
     errors = int(counts.get(ProblemStatus.ERROR, 0))
     helped = int(counts.get(ProblemStatus.SOLVED_WITH_HELP, 0))
     skipped = int(counts.get(ProblemStatus.SKIPPED, 0))
-    # "done" for progress includes any logged as done? solved_self/helped count as progress; errors also attempted but not done.
-    # We'll count solved_self + solved_with_help as completed.
+    # solved_self + solved_with_help are "done"; errors and skips are processed but live in the review zone
     user = await session.get(User, user_id)
     return TrackerStats(
         title=tracker.textbook.title,
@@ -287,8 +344,8 @@ async def get_stats(session: AsyncSession, user_id: int) -> TrackerStats | None:
         errors=errors,
         helped=helped,
         skipped=skipped,
-        remaining=max(0, tracker.total_problems - done),
-        streak=user.streak_current if user else 0,
+        remaining=max(0, tracker.total_problems - done - errors - skipped),
+        streak=effective_streak(user, tracker.study_days),
         best_streak=user.streak_best if user else 0,
         deadline=tracker.deadline_date,
         daily_quota=tracker.daily_quota,
@@ -318,7 +375,7 @@ async def get_due_reviews(session: AsyncSession, tracker_id: int, today: date | 
         select(ProblemLog)
         .where(
             ProblemLog.tracker_id == tracker_id,
-            ProblemLog.status.in_([ProblemStatus.ERROR, ProblemStatus.SOLVED_WITH_HELP]),
+            ProblemLog.status.in_([ProblemStatus.ERROR, ProblemStatus.SOLVED_WITH_HELP, ProblemStatus.SKIPPED]),
             ProblemLog.review_due_at.is_not(None),
             ProblemLog.review_due_at <= today,
         )

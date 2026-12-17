@@ -12,6 +12,7 @@ dependencies = [
   "APScheduler>=3.10,<4",
   "pydantic-settings>=2.6,<3",
   "python-dotenv>=1.0,<2",
+  "tzdata>=2024.1",
 ]
 
 [project.scripts]
@@ -26,3 +27,7 @@ packages = ["src/mathflow"]
 
 [tool.uv]
 package = true
+
+[tool.pytest.ini_options]
+pythonpath = ["src"]
+testpaths = ["tests"]
