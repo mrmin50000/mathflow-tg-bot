@@ -1,14 +1,12 @@
 [project]
 name = "mathflow-tg-bot"
-version = "0.1.0"
-description = "Telegram bot for math study tracking"
+version = "0.2.0"
+description = "Telegram bot for deadline reminders with AI-generated punishments"
 readme = "README.md"
 requires-python = ">=3.12"
 dependencies = [
   "aiogram>=3.13,<4",
-  "SQLAlchemy[asyncio]>=2.0,<3",
-  "asyncpg>=0.30,<1",
-  "alembic>=1.13,<2",
+  "aiohttp>=3.9,<4",
   "APScheduler>=3.10,<4",
   "pydantic-settings>=2.6,<3",
   "python-dotenv>=1.0,<2",

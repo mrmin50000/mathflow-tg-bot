@@ -3,21 +3,16 @@ from __future__ import annotations
 import logging
 
 from aiogram import Bot, Dispatcher
-from aiogram.client.default import DefaultBotProperties
-from aiogram.enums import ParseMode
 from aiogram.fsm.storage.memory import MemoryStorage
 from aiogram.types import BotCommand
 
-from mathflow.bot.handlers import routers
+from mathflow.bot.handlers import router
 from mathflow.config import settings
-from mathflow.scheduler.jobs import setup_scheduler
 
 COMMANDS = [
-    BotCommand(command="start", description="Запуск и меню"),
-    BotCommand(command="today", description="План на сегодня"),
-    BotCommand(command="new", description="Создать трекер"),
-    BotCommand(command="stats", description="Статистика"),
-    BotCommand(command="review", description="Повторение ошибок"),
+    BotCommand(command="new", description="Создать дедлайн"),
+    BotCommand(command="deadlines", description="Активные дедлайны"),
+    BotCommand(command="cancel", description="Отменить ввод"),
     BotCommand(command="help", description="Помощь"),
 ]
 
@@ -28,13 +23,12 @@ async def on_startup(bot: Bot) -> None:
 
 def create_dispatcher() -> Dispatcher:
     dp = Dispatcher(storage=MemoryStorage())
-    for r in routers:
-        dp.include_router(r)
+    dp.include_router(router)
     return dp
 
 
 def create_bot() -> Bot:
-    return Bot(token=settings.bot_token, default=DefaultBotProperties(parse_mode=ParseMode.HTML))
+    return Bot(token=settings.bot_token)
 
 
 def setup_logging() -> None:

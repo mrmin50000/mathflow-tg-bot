@@ -12,8 +12,15 @@ async def run() -> None:
     logger = logging.getLogger(__name__)
 
     from mathflow.config import settings
+
     if not settings.bot_token:
         raise RuntimeError("BOT_TOKEN не задан. Укажи его в .env или переменных окружения.")
+    if not settings.group_chat_id:
+        logger.warning("GROUP_CHAT_ID не задан — сообщения в групповой чат отправляться не будут.")
+    if not settings.admin_id_set:
+        logger.warning("ADMIN_IDS не задан — команды в личке будут недоступны.")
+    if not settings.opencode_api_key:
+        logger.warning("OPENCODE_API_KEY не задан — будет использоваться запасное наказание.")
 
     bot = create_bot()
     dp = create_dispatcher()

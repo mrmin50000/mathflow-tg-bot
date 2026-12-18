@@ -12,9 +12,8 @@ RUN pip install --no-cache-dir -r requirements.txt
 RUN useradd --create-home --uid 10001 appuser
 
 COPY --chown=appuser:appuser src ./src
-COPY --chown=appuser:appuser alembic.ini ./alembic.ini
-COPY --chown=appuser:appuser alembic ./alembic
+RUN mkdir -p /app/data && chown appuser:appuser /app/data
 
 USER appuser
 
-CMD ["sh", "-c", "alembic upgrade head && exec python -m mathflow"]
+CMD ["python", "-m", "mathflow"]
