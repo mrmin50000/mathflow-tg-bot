@@ -9,7 +9,7 @@ from apscheduler.schedulers.asyncio import AsyncIOScheduler
 from mathflow.config import settings
 from mathflow.formatting import APP_TZ, now_local
 from mathflow.messages import daily_reminder_text, deadline_expired_text
-from mathflow.quotes import fetch_random_philosopher_quote, format_quote
+from mathflow.sayings import format_saying, generate_saying
 from mathflow.storage import storage
 
 logger = logging.getLogger(__name__)
@@ -54,15 +54,15 @@ async def send_expired_notifications(bot: Bot) -> None:
         await storage.mark_expired(deadline.id)
 
 
-async def send_philosophy_quote(bot: Bot) -> None:
+async def send_saying(bot: Bot) -> None:
     if not settings.group_chat_id:
-        logger.warning("GROUP_CHAT_ID не задан — цитата философа не отправлена")
+        logger.warning("GROUP_CHAT_ID не задан — поговорка дня не отправлена")
         return
-    quote = await fetch_random_philosopher_quote()
+    saying = await generate_saying()
     try:
-        await bot.send_message(settings.group_chat_id, format_quote(quote))
+        await bot.send_message(settings.group_chat_id, format_saying(saying))
     except Exception:
-        logger.exception("Failed to send philosophy quote to group chat")
+        logger.exception("Failed to send saying to group chat")
 
 
 def setup_scheduler(bot: Bot) -> AsyncIOScheduler:
@@ -86,12 +86,21 @@ def setup_scheduler(bot: Bot) -> AsyncIOScheduler:
         next_run_time=datetime.now(APP_TZ),
     )
     scheduler.add_job(
-        send_philosophy_quote,
+        send_saying,
         "cron",
-        hour="10,22",
+        hour=10,
         minute=0,
         args=[bot],
-        id="philosophy_quote",
+        id="saying_morning",
+        replace_existing=True,
+    )
+    scheduler.add_job(
+        send_saying,
+        "cron",
+        hour=22,
+        minute=20,
+        args=[bot],
+        id="saying_evening",
         replace_existing=True,
     )
     return scheduler
