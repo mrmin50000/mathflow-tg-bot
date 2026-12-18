@@ -17,6 +17,14 @@ SAYING_EXAMPLES = [
     "Извержение вулкана на залупе таракана",
     "Бьюсь как хуй об ляжку",
     "Ебарь, пекарь и аптекарь",
+    "Главное не бабки, главное их пенсия",
+    "Глаза боятся, а руки дрочат",
+    "На чужих хуях мазолей не видно",
+    "Своя ялдашка - ближе к телу",
+    "Хозяйство вести - не мудями трясти",
+    "ебут друг дружку, а деньги в кружку",
+    "Хер в муке, жопа в кислом молоке",
+    "Грустной жопой весело не пернешь",
 ]
 
 FALLBACK_SAYING = "Семь бед — один хуй"
@@ -55,7 +63,7 @@ def build_saying_messages(
     return messages
 
 
-def select_feedback_examples(sayings: list[Saying], limit: int = 10) -> tuple[list[str], list[str]]:
+def select_feedback_examples(sayings: list[Saying], limit: int = 20) -> tuple[list[str], list[str]]:
     liked = sorted(
         (s for s in sayings if s.likes > 0 and s.likes > s.dislikes),
         key=lambda s: s.id,
