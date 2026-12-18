@@ -13,7 +13,6 @@ COMMANDS = [
     BotCommand(command="new", description="Создать дедлайн"),
     BotCommand(command="deadlines", description="Активные дедлайны"),
     BotCommand(command="cancel", description="Отменить ввод"),
-    BotCommand(command="help", description="Помощь"),
 ]
 
 

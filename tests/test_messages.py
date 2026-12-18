@@ -3,6 +3,7 @@ from datetime import datetime, timedelta, timezone
 
 from mathflow.messages import (
     daily_reminder_text,
+    deadline_announcement_text,
     deadline_created_text,
     deadline_expired_text,
     deadline_list_text,
@@ -31,6 +32,12 @@ def test_messages_include_punishment():
     assert "Сдать ДЗ" in created
     assert "Принести печеньки" in created
     assert "2 дня 4 часа" in created
+
+    announcement = deadline_announcement_text(deadline, now)
+    assert "Новый дедлайн" in announcement
+    assert "Сдать ДЗ" in announcement
+    assert "Принести печеньки" in announcement
+    assert "2 дня 4 часа" in announcement
 
     reminder = daily_reminder_text([deadline], now)
     assert "Напоминание" in reminder

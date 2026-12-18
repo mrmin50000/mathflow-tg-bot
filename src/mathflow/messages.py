@@ -17,6 +17,17 @@ def deadline_created_text(deadline: Deadline, now: datetime | None = None) -> st
     )
 
 
+def deadline_announcement_text(deadline: Deadline, now: datetime | None = None) -> str:
+    now = now or now_local()
+    return (
+        "🆕 Новый дедлайн!\n\n"
+        f"Название: {deadline.name}\n"
+        f"Срок: {format_dt(deadline.expires_at)}\n"
+        f"Осталось: {format_remaining(deadline.expires_at - now)}\n"
+        f"Наказание: {deadline.punishment}"
+    )
+
+
 def deadline_list_text(deadlines: list[Deadline], now: datetime) -> str:
     lines = ["Активные дедлайны:", ""]
     for deadline in deadlines:

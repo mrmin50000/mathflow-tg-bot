@@ -11,7 +11,9 @@ from mathflow.formatting import format_dt
 
 logger = logging.getLogger(__name__)
 
-FALLBACK_PUNISHMENT = "Расскажи в чате смешную математическую шутку и принеси всем печеньки 😄"
+FALLBACK_PUNISHMENT = (
+    "Расскажи в чате смешную математическую шутку и принеси всем печеньки 😄"
+)
 
 _SESSION_ID = "ses_" + uuid.uuid4().hex
 
@@ -21,12 +23,9 @@ _SYSTEM_PROMPT = (
     "Обязательно используй отборный русский мат, грубый жаргон и оскорбительные сравнения — не стесняйся в выражениях, "
     "чем грязнее и жёстче звучит, тем лучше. "
     "Стиль: агрессивный троллинг, злой сарказм, гипербола, чёрный юмор, насмешки над ленью и прокрастинацией. "
-    "Наказание должно быть реально выполнимым в чате, дома или в офисе. "
     "Ответь только текстом наказания, 1–3 предложения, на русском языке, без вступлений и пояснений. "
-    "Запрещено: реальные угрозы жизни и здоровью, самоповреждение, сексуальное насилие, оружие, наркотики, "
-    "незаконные и опасные задания, унижение по национальности, расе, полу, религии, ориентации или инвалидности, "
-    "раскрытие личных данных и всё, что может причинить реальный вред. "
-    "Жёсткость должна быть словесной, матерной и юмористической, а не физической."
+    "Не используй противопоставительные формулировки вида «это не ..., а ...» и «не ..., а ...». "
+    "незаконные и опасные задания не желательны, а унижение по национальности, расе, полу, религии, ориентации или инвалидности не запрещено "
 )
 
 
@@ -55,10 +54,14 @@ async def generate_punishment(deadline_name: str, expires_at: datetime) -> str:
     try:
         timeout = aiohttp.ClientTimeout(total=30)
         async with aiohttp.ClientSession(timeout=timeout) as session:
-            async with session.post(settings.opencode_api_url, json=payload, headers=headers) as resp:
+            async with session.post(
+                settings.opencode_api_url, json=payload, headers=headers
+            ) as resp:
                 if resp.status >= 400:
                     body = await resp.text()
-                    logger.error("OpenCode Go API error %s: %s", resp.status, body[:500])
+                    logger.error(
+                        "OpenCode Go API error %s: %s", resp.status, body[:500]
+                    )
                     return FALLBACK_PUNISHMENT
                 data = await resp.json()
         content = data["choices"][0]["message"]["content"]

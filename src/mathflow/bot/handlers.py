@@ -1,5 +1,7 @@
 from __future__ import annotations
 
+import logging
+
 from aiogram import F, Router
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
@@ -9,44 +11,61 @@ from mathflow.bot.keyboards import cancel_keyboard, deadlines_keyboard
 from mathflow.bot.states import NewDeadline
 from mathflow.config import settings
 from mathflow.formatting import now_local, parse_deadline
-from mathflow.messages import deadline_created_text, deadline_list_text
+from mathflow.messages import (
+    deadline_announcement_text,
+    deadline_created_text,
+    deadline_list_text,
+)
 from mathflow.opencode import generate_punishment
 from mathflow.storage import storage
 
-router = Router()
-router.message.filter(F.chat.type == "private")
+logger = logging.getLogger(__name__)
 
-HELP_TEXT = (
+router = Router()
+
+START_TEXT = (
     "Бот для дедлайнов.\n\n"
     "/new — создать дедлайн\n"
-    "/deadlines — активные дедлайны и удаление\n"
-    "/cancel — отменить ввод\n"
-    "/help — эта справка\n\n"
+    "/deadlines — активные дедлайны и удаление (работает в ЛС и в группе)\n"
+    "/cancel — отменить ввод\n\n"
     "Ежедневные напоминания и сообщения об окончании дедлайнов отправляются в групповой чат."
 )
+
+
+def _is_private(message: Message) -> bool:
+    return message.chat.type == "private"
 
 
 def _is_admin(user_id: int) -> bool:
     return user_id in settings.admin_id_set
 
 
+def _is_admin_message(message: Message) -> bool:
+    return _is_admin(message.from_user.id if message.from_user else 0)
+
+
 async def _deny_if_not_admin(message: Message) -> bool:
-    if _is_admin(message.from_user.id if message.from_user else 0):
+    if _is_admin_message(message):
         return False
     await message.answer("Нет доступа. Этот бот только для администраторов.")
     return True
 
 
 @router.message(CommandStart())
-@router.message(Command("help"))
-async def cmd_help(message: Message) -> None:
+async def cmd_start(message: Message) -> None:
+    if not _is_private(message):
+        return
     if await _deny_if_not_admin(message):
         return
-    await message.answer(HELP_TEXT)
+    await message.answer(START_TEXT)
 
 
 @router.message(Command("new"))
 async def cmd_new(message: Message, state: FSMContext) -> None:
+    if not _is_private(message):
+        if _is_admin_message(message):
+            await message.answer("Создать дедлайн можно в личке со мной: /new")
+        return
     if await _deny_if_not_admin(message):
         return
     await state.clear()
@@ -62,6 +81,8 @@ async def cmd_new(message: Message, state: FSMContext) -> None:
 @router.message(Command("cancel"))
 @router.message(F.text == "Отмена")
 async def cmd_cancel(message: Message, state: FSMContext) -> None:
+    if not _is_private(message):
+        return
     if await _deny_if_not_admin(message):
         return
     await state.clear()
@@ -70,8 +91,9 @@ async def cmd_cancel(message: Message, state: FSMContext) -> None:
 
 @router.message(Command("deadlines"))
 async def cmd_deadlines(message: Message) -> None:
-    if await _deny_if_not_admin(message):
-        return
+    if _is_private(message):
+        if await _deny_if_not_admin(message):
+            return
     text, markup = await _render_list()
     await message.answer(text, reply_markup=markup)
 
@@ -111,6 +133,8 @@ async def delete_deadline(callback: CallbackQuery) -> None:
 
 @router.message(NewDeadline.name)
 async def new_deadline_name(message: Message, state: FSMContext) -> None:
+    if not _is_private(message):
+        return
     if await _deny_if_not_admin(message):
         await state.clear()
         return
@@ -129,6 +153,8 @@ async def new_deadline_name(message: Message, state: FSMContext) -> None:
 
 @router.message(NewDeadline.expires_at)
 async def new_deadline_expires_at(message: Message, state: FSMContext) -> None:
+    if not _is_private(message):
+        return
     if await _deny_if_not_admin(message):
         await state.clear()
         return
@@ -152,4 +178,14 @@ async def new_deadline_expires_at(message: Message, state: FSMContext) -> None:
     await message.answer("Придумываю наказание…", reply_markup=ReplyKeyboardRemove())
     punishment = await generate_punishment(name, expires_at)
     deadline = await storage.add(name=name, expires_at=expires_at, punishment=punishment)
+    if settings.group_chat_id:
+        try:
+            await message.bot.send_message(
+                settings.group_chat_id,
+                deadline_announcement_text(deadline),
+            )
+        except Exception:
+            logger.exception("Failed to announce new deadline %s in group chat", deadline.id)
+    else:
+        logger.warning("GROUP_CHAT_ID не задан — уведомление о новом дедлайне не отправлено")
     await message.answer(deadline_created_text(deadline))
