@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import logging
+import math
+import time
 
 from aiogram import F, Router
 from aiogram.filters import Command, CommandStart
@@ -24,6 +26,18 @@ from mathflow.storage import storage
 logger = logging.getLogger(__name__)
 
 router = Router()
+
+_SAYING_COOLDOWN_SECONDS = 60
+_saying_last_request: dict[int, float] = {}
+
+
+def _saying_cooldown_left(chat_id: int, now: float | None = None) -> int:
+    now = time.monotonic() if now is None else now
+    last = _saying_last_request.get(chat_id)
+    if last is None:
+        return 0
+    left = _SAYING_COOLDOWN_SECONDS - (now - last)
+    return max(0, math.ceil(left)) if left > 0 else 0
 
 START_TEXT = (
     "Бот для дедлайнов.\n\n"
@@ -103,6 +117,13 @@ async def cmd_deadlines(message: Message) -> None:
 
 @router.message(Command("saying"))
 async def cmd_saying(message: Message) -> None:
+    cooldown_left = _saying_cooldown_left(message.chat.id)
+    if cooldown_left > 0:
+        await message.answer(
+            f"Поговорку можно заказать раз в минуту. Попробуй через {cooldown_left} сек."
+        )
+        return
+    _saying_last_request[message.chat.id] = time.monotonic()
     saying_text = await generate_saying()
     record = await saying_storage.add(saying_text)
     await message.answer(
