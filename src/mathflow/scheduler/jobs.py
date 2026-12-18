@@ -6,9 +6,11 @@ from datetime import datetime
 from aiogram import Bot
 from apscheduler.schedulers.asyncio import AsyncIOScheduler
 
+from mathflow.bot.keyboards import saying_keyboard
 from mathflow.config import settings
 from mathflow.formatting import APP_TZ, now_local
 from mathflow.messages import daily_reminder_text, deadline_expired_text
+from mathflow.saying_storage import saying_storage
 from mathflow.sayings import format_saying, generate_saying
 from mathflow.storage import storage
 
@@ -58,9 +60,14 @@ async def send_saying(bot: Bot) -> None:
     if not settings.group_chat_id:
         logger.warning("GROUP_CHAT_ID не задан — поговорка дня не отправлена")
         return
-    saying = await generate_saying()
+    saying_text = await generate_saying()
+    record = await saying_storage.add(saying_text)
     try:
-        await bot.send_message(settings.group_chat_id, format_saying(saying))
+        await bot.send_message(
+            settings.group_chat_id,
+            format_saying(record.text),
+            reply_markup=saying_keyboard(record.id),
+        )
     except Exception:
         logger.exception("Failed to send saying to group chat")
 

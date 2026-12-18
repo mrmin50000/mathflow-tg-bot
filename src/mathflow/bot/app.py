@@ -12,6 +12,7 @@ from mathflow.config import settings
 COMMANDS = [
     BotCommand(command="new", description="Создать дедлайн"),
     BotCommand(command="deadlines", description="Активные дедлайны"),
+    BotCommand(command="saying", description="Придумать поговорку"),
     BotCommand(command="cancel", description="Отменить ввод"),
 ]
 

@@ -1,6 +1,9 @@
 import asyncio
 
+from datetime import datetime, timezone
+
 from mathflow import sayings as sayings_module
+from mathflow.saying_storage import Saying
 from mathflow.sayings import (
     FALLBACK_SAYING,
     SAYING_EXAMPLES,
@@ -9,6 +12,7 @@ from mathflow.sayings import (
     clean_saying,
     format_saying,
     generate_saying,
+    select_feedback_examples,
 )
 
 
@@ -20,6 +24,28 @@ def test_build_saying_messages_few_shot():
     assistant_messages = [m for m in messages if m["role"] == "assistant"]
     assert all(m["content"] == SAYING_PROMPT for m in user_messages)
     assert [m["content"] for m in assistant_messages] == SAYING_EXAMPLES
+
+
+def test_build_saying_messages_includes_feedback():
+    messages = build_saying_messages(liked=["Хорошая поговорка"], disliked=["Плохая поговорка"])
+    system = messages[0]["content"]
+    assert "Пользователям понравились" in system
+    assert "Хорошая поговорка" in system
+    assert "Пользователям НЕ понравились" in system
+    assert "Плохая поговорка" in system
+
+
+def test_select_feedback_examples():
+    now = datetime.now(timezone.utc)
+    sayings = [
+        Saying(id=1, text="like me", created_at=now, votes={1: "like", 2: "like"}),
+        Saying(id=2, text="dislike me", created_at=now, votes={1: "dislike"}),
+        Saying(id=3, text="tie", created_at=now, votes={1: "like", 2: "dislike"}),
+        Saying(id=4, text="no votes", created_at=now),
+    ]
+    liked, disliked = select_feedback_examples(sayings)
+    assert liked == ["like me"]
+    assert disliked == ["dislike me"]
 
 
 def test_clean_saying():

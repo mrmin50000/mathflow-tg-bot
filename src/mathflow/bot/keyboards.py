@@ -22,6 +22,30 @@ def _short(text: str, limit: int = 30) -> str:
     return text if len(text) <= limit else text[: limit - 1] + "…"
 
 
+def saying_keyboard(
+    saying_id: int,
+    likes: int = 0,
+    dislikes: int = 0,
+    user_vote: str | None = None,
+) -> InlineKeyboardMarkup:
+    like_mark = "✅ " if user_vote == "like" else ""
+    dislike_mark = "✅ " if user_vote == "dislike" else ""
+    return InlineKeyboardMarkup(
+        inline_keyboard=[
+            [
+                InlineKeyboardButton(
+                    text=f"{like_mark}👍 Нравится ({likes})",
+                    callback_data=f"saying:like:{saying_id}",
+                ),
+                InlineKeyboardButton(
+                    text=f"{dislike_mark}👎 Не нравится ({dislikes})",
+                    callback_data=f"saying:dislike:{saying_id}",
+                ),
+            ]
+        ]
+    )
+
+
 def deadlines_keyboard(deadlines: list[Deadline]) -> InlineKeyboardMarkup:
     rows = [
         [

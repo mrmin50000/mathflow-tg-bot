@@ -7,6 +7,7 @@ import uuid
 import aiohttp
 
 from mathflow.config import settings
+from mathflow.saying_storage import Saying, saying_storage
 
 logger = logging.getLogger(__name__)
 
@@ -31,13 +32,42 @@ _DASH_RE = re.compile(r"^[-—–]\s*")
 _SESSION_ID = "ses_" + uuid.uuid4().hex
 
 
-def build_saying_messages() -> list[dict[str, str]]:
-    messages: list[dict[str, str]] = [{"role": "system", "content": _SYSTEM_PROMPT}]
+def build_saying_messages(
+    liked: list[str] | None = None,
+    disliked: list[str] | None = None,
+) -> list[dict[str, str]]:
+    system_prompt = _SYSTEM_PROMPT
+    if liked:
+        system_prompt += (
+            "\n\nПользователям понравились такие поговорки — подражай их стилю и духу:\n"
+            + "\n".join(f"- {text}" for text in liked)
+        )
+    if disliked:
+        system_prompt += (
+            "\n\nПользователям НЕ понравились такие поговорки — не повторяй их и избегай похожего стиля:\n"
+            + "\n".join(f"- {text}" for text in disliked)
+        )
+    messages: list[dict[str, str]] = [{"role": "system", "content": system_prompt}]
     for example in SAYING_EXAMPLES:
         messages.append({"role": "user", "content": SAYING_PROMPT})
         messages.append({"role": "assistant", "content": example})
     messages.append({"role": "user", "content": SAYING_PROMPT})
     return messages
+
+
+def select_feedback_examples(sayings: list[Saying], limit: int = 10) -> tuple[list[str], list[str]]:
+    liked = sorted(
+        (s for s in sayings if s.likes > 0 and s.likes > s.dislikes),
+        key=lambda s: s.id,
+    )
+    disliked = sorted(
+        (s for s in sayings if s.dislikes > 0 and s.dislikes > s.likes),
+        key=lambda s: s.id,
+    )
+    return (
+        [s.text for s in liked[-limit:]],
+        [s.text for s in disliked[-limit:]],
+    )
 
 
 def clean_saying(raw: str) -> str:
@@ -59,9 +89,11 @@ async def generate_saying() -> str:
         logger.warning("OPENCODE_API_KEY не задан — использую запасную поговорку")
         return FALLBACK_SAYING
 
+    sayings = await saying_storage.all()
+    liked, disliked = select_feedback_examples(sayings)
     payload = {
         "model": settings.opencode_model,
-        "messages": build_saying_messages(),
+        "messages": build_saying_messages(liked=liked, disliked=disliked),
     }
     headers = {
         "Authorization": f"Bearer {settings.opencode_api_key}",

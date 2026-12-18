@@ -19,12 +19,13 @@ class Settings(BaseSettings):
     opencode_api_url: str = "https://opencode.ai/inference/go/openai/v1/chat/completions"
 
     # Ежедневное напоминание в групповой чат.
-    reminder_hour: int = 10
+    reminder_hour: int = 12
     reminder_minute: int = 0
 
     tz: str = "Europe/Moscow"
     log_level: str = "INFO"
     data_file: str = "data/deadlines.json"
+    sayings_file: str = "data/sayings.json"
 
     @property
     def admin_id_set(self) -> set[int]:
