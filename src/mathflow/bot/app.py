@@ -16,6 +16,7 @@ COMMANDS = [
     BotCommand(command="ask", description="Задать вопрос модели"),
     BotCommand(command="drill", description="Тренажёр задач"),
     BotCommand(command="quiztop", description="Рейтинг квизов"),
+    BotCommand(command="help", description="Справка по командам"),
     BotCommand(command="cancel", description="Отменить ввод"),
 ]
 

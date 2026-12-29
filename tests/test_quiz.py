@@ -45,6 +45,16 @@ def test_build_quiz_messages_includes_topic_and_recent():
     assert "интегралы" in messages[1]["content"]
 
 
+def test_quiz_prompt_requires_theory_and_forbids_calculations():
+    messages = build_quiz_messages("интегралы")
+    system = messages[0]["content"].lower()
+    assert "теоретическ" in system
+    assert "теорем" in system
+    assert "запрещены задачи на вычисление" in system
+    assert "вычислить предел" in system
+    assert "теоретический вопрос" in messages[1]["content"].lower()
+
+
 def test_format_quiz_text():
     quiz = Quiz(
         id=1,

@@ -45,17 +45,20 @@ logger = logging.getLogger(__name__)
 
 router = Router()
 
-START_TEXT = (
+HELP_TEXT = (
     "Бот для дедлайнов.\n\n"
     "/new — создать дедлайн (ЛС, админ)\n"
     "/deadlines — активные дедлайны и удаление (ЛС и группа)\n"
-    "/quiz — получить новый квиз по текущей теме\n"
+    "/quiz — получить новый теоретический квиз по текущей теме\n"
     "/ask <вопрос> — задать вопрос модели\n"
     "/drill <тема> [уровень] — тренажёр задач\n"
     "/quiztop — рейтинг квизов\n"
+    "/help — эта справка\n"
     "/cancel — отменить ввод\n\n"
     "Ежедневные напоминания, квиз дня и сообщения об окончании дедлайнов отправляются в групповой чат."
 )
+
+START_TEXT = HELP_TEXT
 
 ASK_SYSTEM_PROMPT = (
     "Ты полезный ассистент. Ответь на любой вопрос пользователя по существу, кратко, "
@@ -135,6 +138,11 @@ async def cmd_start(message: Message) -> None:
     if await _deny_if_not_admin(message):
         return
     await message.answer(START_TEXT)
+
+
+@router.message(Command("help"))
+async def cmd_help(message: Message) -> None:
+    await message.answer(HELP_TEXT)
 
 
 @router.message(Command("new"))
