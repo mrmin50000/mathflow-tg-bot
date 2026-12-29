@@ -20,14 +20,14 @@ RECENT_QUESTIONS_LIMIT = 15
 MAX_STORED_QUIZZES = 20
 
 QUIZ_SYSTEM_PROMPT = (
-    "Ты составляешь короткие ТЕОРЕТИЧЕСКИЕ тесты по высшей математике для студентов. "
+    "Ты составляешь короткие ТЕОРЕТИЧЕСКИЕ тесты по высшей математике для студентов, которые хотят поступить в ШАД "
     "Придумай ОДИН новый вопрос по указанной теме с 4 вариантами ответа, из которых ровно один правильный. "
     "Вопрос должен проверять понимание ТЕОРИИ: определение понятия, формулировку теоремы, свойство, "
     "условия применимости, связь между понятиями или типичное заблуждение. "
     "Категорически запрещены задачи на вычисление: нельзя просить вычислить предел, интеграл, производную, "
     "сумму ряда, определитель и т.п., а также вопросы, где ответ — число или результат вычисления. "
     "Все 4 варианта — осмысленные короткие формулировки (утверждения, определения, условия), а не числа. "
-    "Вопрос должен быть адекватной сложности и обязательно отличаться от ранее заданных вопросов. "
+    "Вопрос должен быть сложности топовых математических магистратур и обязательно отличаться от ранее заданных вопросов. "
     "Ответ верни строго одним JSON-объектом без markdown и пояснений:\n"
     '{"question": "текст вопроса", "options": ["вариант A", "вариант B", "вариант C", "вариант D"], '
     '"correct_index": 0, "explanation": "краткое пояснение правильного ответа"}\n'
@@ -56,7 +56,9 @@ class Quiz:
             "correct_index": self.correct_index,
             "explanation": self.explanation,
             "created_at": self.created_at.isoformat(),
-            "answers": {str(user_id): option for user_id, option in self.answers.items()},
+            "answers": {
+                str(user_id): option for user_id, option in self.answers.items()
+            },
         }
 
     @classmethod
@@ -107,7 +109,9 @@ def parse_quiz(raw) -> dict | None:
     }
 
 
-def build_quiz_messages(topic: str, recent_questions: list[str] | None = None) -> list[dict[str, str]]:
+def build_quiz_messages(
+    topic: str, recent_questions: list[str] | None = None
+) -> list[dict[str, str]]:
     system = QUIZ_SYSTEM_PROMPT
     if recent_questions:
         system += (
@@ -123,7 +127,9 @@ def build_quiz_messages(topic: str, recent_questions: list[str] | None = None) -
     ]
 
 
-async def generate_quiz(topic: str, recent_questions: list[str] | None = None) -> dict | None:
+async def generate_quiz(
+    topic: str, recent_questions: list[str] | None = None
+) -> dict | None:
     messages = build_quiz_messages(topic, recent_questions)
     for attempt in range(2):
         content = await chat_completion(messages, temperature=0.9)
@@ -131,7 +137,11 @@ async def generate_quiz(topic: str, recent_questions: list[str] | None = None) -
         if parsed:
             return parsed
         if content is not None:
-            logger.warning("Model returned invalid quiz JSON (attempt %s): %s", attempt + 1, content[:300])
+            logger.warning(
+                "Model returned invalid quiz JSON (attempt %s): %s",
+                attempt + 1,
+                content[:300],
+            )
     return None
 
 
@@ -140,7 +150,11 @@ async def pick_quiz_topic() -> str | None:
     now = now_local()
     deadlines = await storage.all()
     active = sorted(
-        [d for d in deadlines if not d.expired_notified and d.expires_at > now and d.topic.strip()],
+        [
+            d
+            for d in deadlines
+            if not d.expired_notified and d.expires_at > now and d.topic.strip()
+        ],
         key=lambda d: d.expires_at,
     )
     if not active:
@@ -233,7 +247,9 @@ class QuizStorage:
             data["recent_questions"] = recent[-RECENT_QUESTIONS_LIMIT:]
             quizzes = data["quizzes"]
             if len(quizzes) > MAX_STORED_QUIZZES:
-                for old_key in sorted(quizzes, key=lambda k: int(k))[: len(quizzes) - MAX_STORED_QUIZZES]:
+                for old_key in sorted(quizzes, key=lambda k: int(k))[
+                    : len(quizzes) - MAX_STORED_QUIZZES
+                ]:
                     quizzes.pop(old_key, None)
             self._save_unlocked(data)
             return quiz
@@ -272,7 +288,9 @@ class QuizStorage:
             scores = data["scores"]
             key = str(user_id)
             entry = scores.get(key) or {"name": username, "correct": 0, "total": 0}
-            entry["correct"] = int(entry.get("correct", 0)) + (1 if option_index == quiz.correct_index else 0)
+            entry["correct"] = int(entry.get("correct", 0)) + (
+                1 if option_index == quiz.correct_index else 0
+            )
             entry["total"] = int(entry.get("total", 0)) + 1
             if username:
                 entry["name"] = username
