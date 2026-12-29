@@ -7,7 +7,12 @@ from collections import deque
 from aiogram import F, Router
 from aiogram.filters import Command, CommandStart
 from aiogram.fsm.context import FSMContext
-from aiogram.types import CallbackQuery, InlineKeyboardMarkup, Message, ReplyKeyboardRemove
+from aiogram.types import (
+    CallbackQuery,
+    InlineKeyboardMarkup,
+    Message,
+    ReplyKeyboardRemove,
+)
 
 from mathflow.ai import chat_completion
 from mathflow.bot.keyboards import (
@@ -63,6 +68,7 @@ START_TEXT = HELP_TEXT
 ASK_SYSTEM_PROMPT = (
     "Ты полезный ассистент. Ответь на любой вопрос пользователя по существу, кратко, "
     "в 4–5 предложениях. Без длинных списков, вступлений и воды. Если вопрос требует фактов — отвечай точно."
+    "Если тебя оскорбляют, посылают нахуй или обзывают матом или без мата, то отвечай агрессивно с оскорблениями"
 )
 
 _ASK_WINDOW_SECONDS = 600
@@ -198,7 +204,9 @@ async def cmd_quiz(message: Message) -> None:
         return
     topic = await pick_quiz_topic()
     if not topic:
-        await message.answer("Нет активных дедлайнов с темой. Создай дедлайн через /new.")
+        await message.answer(
+            "Нет активных дедлайнов с темой. Создай дедлайн через /new."
+        )
         return
     _quiz_last_request[chat_id] = time.monotonic()
     await _typing(message)
@@ -216,7 +224,9 @@ async def cmd_ask(message: Message) -> None:
         return
     retry_after = _ask_retry_after(message.from_user.id)
     if retry_after:
-        await message.answer(f"Слишком много вопросов подряд. Попробуй через {retry_after} сек.")
+        await message.answer(
+            f"Слишком много вопросов подряд. Попробуй через {retry_after} сек."
+        )
         return
     parts = (message.text or "").split(maxsplit=1)
     question = parts[1].strip() if len(parts) > 1 else ""
@@ -235,7 +245,9 @@ async def cmd_ask(message: Message) -> None:
         temperature=0.4,
     )
     if not answer:
-        await message.answer("Не получилось получить ответ у модели. Попробуй чуть позже.")
+        await message.answer(
+            "Не получилось получить ответ у модели. Попробуй чуть позже."
+        )
         return
     await message.answer(answer[:4000])
 
@@ -276,7 +288,9 @@ async def cmd_drill(message: Message, state: FSMContext) -> None:
 
     key = (message.chat.id, message.from_user.id)
     if key in _drill_sessions:
-        await message.answer("У тебя уже идёт тренировка. Ответь на текущую задачу или нажми /cancel.")
+        await message.answer(
+            "У тебя уже идёт тренировка. Ответь на текущую задачу или нажми /cancel."
+        )
         return
 
     await _typing(message)
@@ -308,7 +322,9 @@ async def _drill_next(bot, chat_id: int, user_id: int, state: FSMContext) -> Non
         await state.clear()
         await bot.send_message(chat_id, format_summary(session))
         return
-    await bot.send_message(chat_id, format_task_text(session), reply_markup=drill_keyboard())
+    await bot.send_message(
+        chat_id, format_task_text(session), reply_markup=drill_keyboard()
+    )
 
 
 @router.callback_query(F.data == "drill:hint")
@@ -426,7 +442,9 @@ async def answer_quiz(callback: CallbackQuery) -> None:
     await callback.answer(text[:200])
     if callback.message is not None:
         try:
-            await callback.message.edit_text(format_quiz_text(quiz), reply_markup=quiz_keyboard(quiz))
+            await callback.message.edit_text(
+                format_quiz_text(quiz), reply_markup=quiz_keyboard(quiz)
+            )
         except Exception:
             pass
 
@@ -440,7 +458,9 @@ async def new_deadline_name(message: Message, state: FSMContext) -> None:
         return
     name = (message.text or "").strip()
     if len(name) < 2 or len(name) > 200:
-        await message.answer("Название должно быть от 2 до 200 символов. Попробуй ещё раз.")
+        await message.answer(
+            "Название должно быть от 2 до 200 символов. Попробуй ещё раз."
+        )
         return
     await state.update_data(name=name)
     await state.set_state(NewDeadline.topic)
@@ -481,7 +501,9 @@ async def new_deadline_expires_at(message: Message, state: FSMContext) -> None:
     try:
         expires_at = parse_deadline(message.text or "")
     except ValueError:
-        await message.answer("Не понял дату и время. Формат: ДД.ММ.ГГГГ ЧЧ:ММ (например 20.12.2026 23:59)")
+        await message.answer(
+            "Не понял дату и время. Формат: ДД.ММ.ГГГГ ЧЧ:ММ (например 20.12.2026 23:59)"
+        )
         return
     if expires_at <= now_local():
         await message.answer("Это время уже в прошлом. Введи будущие дату и время.")
@@ -492,13 +514,17 @@ async def new_deadline_expires_at(message: Message, state: FSMContext) -> None:
     topic = data.get("topic", "")
     if not name or not topic:
         await state.clear()
-        await message.answer("Данные потерялись, начни заново: /new", reply_markup=ReplyKeyboardRemove())
+        await message.answer(
+            "Данные потерялись, начни заново: /new", reply_markup=ReplyKeyboardRemove()
+        )
         return
 
     await state.clear()
     await message.answer("Придумываю наказание…", reply_markup=ReplyKeyboardRemove())
     punishment = await generate_punishment(name, expires_at)
-    deadline = await storage.add(name=name, expires_at=expires_at, punishment=punishment, topic=topic)
+    deadline = await storage.add(
+        name=name, expires_at=expires_at, punishment=punishment, topic=topic
+    )
     if settings.group_chat_id:
         try:
             await message.bot.send_message(
@@ -506,9 +532,13 @@ async def new_deadline_expires_at(message: Message, state: FSMContext) -> None:
                 deadline_announcement_text(deadline),
             )
         except Exception:
-            logger.exception("Failed to announce new deadline %s in group chat", deadline.id)
+            logger.exception(
+                "Failed to announce new deadline %s in group chat", deadline.id
+            )
     else:
-        logger.warning("GROUP_CHAT_ID не задан — уведомление о новом дедлайне не отправлено")
+        logger.warning(
+            "GROUP_CHAT_ID не задан — уведомление о новом дедлайне не отправлено"
+        )
     await message.answer(deadline_created_text(deadline))
 
 
@@ -527,7 +557,9 @@ async def drill_answer(message: Message, state: FSMContext) -> None:
         await message.answer("Пришли ответ текстом.")
         return
     if answer_text.startswith("/"):
-        await message.answer("Сейчас идёт тренировка. Ответь на задачу или заверши её командой /cancel.")
+        await message.answer(
+            "Сейчас идёт тренировка. Ответь на задачу или заверши её командой /cancel."
+        )
         return
     task = session.current_task
     await _typing(message)
