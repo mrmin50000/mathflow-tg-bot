@@ -25,7 +25,6 @@ class Settings(BaseSettings):
     tz: str = "Europe/Moscow"
     log_level: str = "INFO"
     data_file: str = "data/deadlines.json"
-    sayings_file: str = "data/sayings.json"
 
     @property
     def admin_id_set(self) -> set[int]:
