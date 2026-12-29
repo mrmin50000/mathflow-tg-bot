@@ -22,9 +22,14 @@ class Settings(BaseSettings):
     reminder_hour: int = 12
     reminder_minute: int = 0
 
+    # Ежедневный квиз по теме ближайшего активного дедлайна.
+    quiz_hour: int = 12
+    quiz_minute: int = 0
+
     tz: str = "Europe/Moscow"
     log_level: str = "INFO"
     data_file: str = "data/deadlines.json"
+    quiz_state_file: str = "data/quiz_state.json"
 
     @property
     def admin_id_set(self) -> set[int]:

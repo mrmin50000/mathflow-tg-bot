@@ -12,6 +12,9 @@ from mathflow.config import settings
 COMMANDS = [
     BotCommand(command="new", description="Создать дедлайн"),
     BotCommand(command="deadlines", description="Активные дедлайны"),
+    BotCommand(command="ask", description="Задать вопрос модели"),
+    BotCommand(command="drill", description="Тренажёр задач"),
+    BotCommand(command="quiztop", description="Рейтинг квизов"),
     BotCommand(command="cancel", description="Отменить ввод"),
 ]
 

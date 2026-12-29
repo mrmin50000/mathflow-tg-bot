@@ -21,6 +21,7 @@ class Deadline:
     punishment: str
     created_at: datetime
     expired_notified: bool = False
+    topic: str = ""
 
     def to_dict(self) -> dict:
         return {
@@ -30,6 +31,7 @@ class Deadline:
             "punishment": self.punishment,
             "created_at": self.created_at.isoformat(),
             "expired_notified": self.expired_notified,
+            "topic": self.topic,
         }
 
     @classmethod
@@ -41,6 +43,7 @@ class Deadline:
             punishment=str(data.get("punishment", "")),
             created_at=datetime.fromisoformat(data["created_at"]),
             expired_notified=bool(data.get("expired_notified", False)),
+            topic=str(data.get("topic", "")),
         )
 
 
@@ -77,7 +80,9 @@ class DeadlineStorage:
         async with self._lock:
             return self._load_unlocked()
 
-    async def add(self, *, name: str, expires_at: datetime, punishment: str) -> Deadline:
+    async def add(
+        self, *, name: str, expires_at: datetime, punishment: str, topic: str = ""
+    ) -> Deadline:
         async with self._lock:
             items = self._load_unlocked()
             new_id = max((d.id for d in items), default=0) + 1
@@ -87,6 +92,7 @@ class DeadlineStorage:
                 expires_at=expires_at,
                 punishment=punishment,
                 created_at=datetime.now(timezone.utc),
+                topic=topic,
             )
             items.append(deadline)
             self._save_unlocked(items)
