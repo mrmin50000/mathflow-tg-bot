@@ -1,5 +1,7 @@
 import asyncio
+from datetime import datetime, timedelta, timezone
 
+from mathflow import quiz as quiz_module
 from mathflow.quiz import (
     OPTION_LETTERS,
     Quiz,
@@ -7,7 +9,9 @@ from mathflow.quiz import (
     build_quiz_messages,
     format_quiz_text,
     parse_quiz,
+    pick_quiz_topic,
 )
+from mathflow.storage import Deadline
 
 
 def _valid_quiz_payload():
@@ -98,3 +102,39 @@ def test_quiz_storage_voting_scoring_and_history(tmp_path):
         assert saved.answers == {10: 1, 20: 3}
 
     asyncio.run(scenario())
+
+
+def test_pick_quiz_topic_uses_nearest_active_deadline_with_topic(monkeypatch):
+    now = datetime(2026, 12, 20, 10, 0, tzinfo=timezone.utc)
+
+    class FakeStorage:
+        def __init__(self, items):
+            self.items = items
+
+        async def all(self):
+            return self.items
+
+    def make(deadline_id, topic, delta, expired=False):
+        return Deadline(
+            id=deadline_id,
+            name=f"d{deadline_id}",
+            expires_at=now + delta,
+            punishment="p",
+            created_at=now,
+            expired_notified=expired,
+            topic=topic,
+        )
+
+    deadlines = [
+        make(1, "", timedelta(hours=1)),
+        make(2, "пределы", timedelta(hours=5)),
+        make(3, "интегралы", timedelta(hours=2)),
+        make(4, "ряды", timedelta(hours=-1)),
+        make(5, "диффуры", timedelta(hours=3), expired=True),
+    ]
+    monkeypatch.setattr(quiz_module, "now_local", lambda: now)
+    monkeypatch.setattr(quiz_module, "storage", FakeStorage(deadlines))
+    assert asyncio.run(pick_quiz_topic()) == "интегралы"
+
+    monkeypatch.setattr(quiz_module, "storage", FakeStorage([make(6, "", timedelta(hours=1))]))
+    assert asyncio.run(pick_quiz_topic()) is None

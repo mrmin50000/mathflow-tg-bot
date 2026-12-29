@@ -10,7 +10,7 @@ from mathflow.bot.keyboards import quiz_keyboard
 from mathflow.config import settings
 from mathflow.formatting import APP_TZ, now_local
 from mathflow.messages import daily_reminder_text, deadline_expired_text
-from mathflow.quiz import format_quiz_text, generate_quiz, quiz_storage
+from mathflow.quiz import create_quiz, format_quiz_text, pick_quiz_topic
 from mathflow.storage import storage
 
 logger = logging.getLogger(__name__)
@@ -59,22 +59,14 @@ async def send_daily_quiz(bot: Bot) -> None:
     if not settings.group_chat_id:
         logger.warning("GROUP_CHAT_ID не задан — квиз дня не отправлен")
         return
-    now = now_local()
-    deadlines = await storage.all()
-    active = sorted(
-        [d for d in deadlines if not d.expired_notified and d.expires_at > now and d.topic.strip()],
-        key=lambda d: d.expires_at,
-    )
-    if not active:
+    topic = await pick_quiz_topic()
+    if not topic:
         logger.info("Нет активных дедлайнов с темой — квиз дня пропущен")
         return
-    topic = active[0].topic.strip()
-    recent = await quiz_storage.recent_questions()
-    data = await generate_quiz(topic, recent)
-    if not data:
+    quiz = await create_quiz(topic)
+    if not quiz:
         logger.warning("Не удалось сгенерировать квиз по теме %s", topic)
         return
-    quiz = await quiz_storage.create(topic=topic, **data)
     try:
         await bot.send_message(
             settings.group_chat_id,

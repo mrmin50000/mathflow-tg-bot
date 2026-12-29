@@ -32,7 +32,13 @@ from mathflow.messages import (
     deadline_list_text,
 )
 from mathflow.opencode import generate_punishment
-from mathflow.quiz import OPTION_LETTERS, format_quiz_text, quiz_storage
+from mathflow.quiz import (
+    OPTION_LETTERS,
+    create_quiz,
+    format_quiz_text,
+    pick_quiz_topic,
+    quiz_storage,
+)
 from mathflow.storage import storage
 
 logger = logging.getLogger(__name__)
@@ -43,6 +49,7 @@ START_TEXT = (
     "Бот для дедлайнов.\n\n"
     "/new — создать дедлайн (ЛС, админ)\n"
     "/deadlines — активные дедлайны и удаление (ЛС и группа)\n"
+    "/quiz — получить новый квиз по текущей теме\n"
     "/ask <вопрос> — задать вопрос модели\n"
     "/drill <тема> [уровень] — тренажёр задач\n"
     "/quiztop — рейтинг квизов\n"
@@ -66,6 +73,18 @@ _DRILL_LEVELS = {
     "сложный": "сложный",
 }
 _drill_sessions: dict[tuple[int, int], DrillSession] = {}
+
+_QUIZ_COOLDOWN_SECONDS = 60
+_quiz_last_request: dict[int, float] = {}
+
+
+def _quiz_cooldown_left(chat_id: int, now: float | None = None) -> int:
+    now = time.monotonic() if now is None else now
+    last = _quiz_last_request.get(chat_id)
+    if last is None:
+        return 0
+    left = _QUIZ_COOLDOWN_SECONDS - (now - last)
+    return max(0, int(left) + 1) if left > 0 else 0
 
 
 def _is_private(message: Message) -> bool:
@@ -160,6 +179,27 @@ async def cmd_deadlines(message: Message) -> None:
             return
     text, markup = await _render_list()
     await message.answer(text, reply_markup=markup)
+
+
+@router.message(Command("quiz"))
+async def cmd_quiz(message: Message) -> None:
+    chat_id = message.chat.id
+    cooldown_left = _quiz_cooldown_left(chat_id)
+    if cooldown_left:
+        await message.answer(f"Новый квиз можно запросить через {cooldown_left} сек.")
+        return
+    topic = await pick_quiz_topic()
+    if not topic:
+        await message.answer("Нет активных дедлайнов с темой. Создай дедлайн через /new.")
+        return
+    _quiz_last_request[chat_id] = time.monotonic()
+    await _typing(message)
+    quiz = await create_quiz(topic)
+    if quiz is None:
+        _quiz_last_request.pop(chat_id, None)
+        await message.answer("Не получилось сгенерировать квиз. Попробуй позже.")
+        return
+    await message.answer(format_quiz_text(quiz), reply_markup=quiz_keyboard(quiz))
 
 
 @router.message(Command("ask"))

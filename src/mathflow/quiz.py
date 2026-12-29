@@ -10,6 +10,8 @@ from pathlib import Path
 
 from mathflow.ai import chat_completion, extract_json
 from mathflow.config import settings
+from mathflow.formatting import now_local
+from mathflow.storage import storage
 
 logger = logging.getLogger(__name__)
 
@@ -123,6 +125,27 @@ async def generate_quiz(topic: str, recent_questions: list[str] | None = None) -
         if content is not None:
             logger.warning("Model returned invalid quiz JSON (attempt %s): %s", attempt + 1, content[:300])
     return None
+
+
+async def pick_quiz_topic() -> str | None:
+    """Topic of the nearest active deadline that has a topic set."""
+    now = now_local()
+    deadlines = await storage.all()
+    active = sorted(
+        [d for d in deadlines if not d.expired_notified and d.expires_at > now and d.topic.strip()],
+        key=lambda d: d.expires_at,
+    )
+    if not active:
+        return None
+    return active[0].topic.strip()
+
+
+async def create_quiz(topic: str) -> Quiz | None:
+    recent = await quiz_storage.recent_questions()
+    data = await generate_quiz(topic, recent)
+    if not data:
+        return None
+    return await quiz_storage.create(topic=topic, **data)
 
 
 def format_quiz_text(quiz: Quiz) -> str:
